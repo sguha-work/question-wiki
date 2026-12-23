@@ -1,0 +1,30 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Vite
+node_modules/
+dist/
+npm-debug.log*
+
+# Local databases and persisted vector data
+*.sqlite
+*.sqlite3
+*.db
+chroma/
+chroma_db/
+
+# OS files
+.DS_Store

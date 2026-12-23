@@ -1,0 +1,31 @@
+from pydantic import BaseModel, ConfigDict, Field
+from datetime import datetime, timezone
+
+class QuestionIn(BaseModel):
+    question: str
+    answer: str = ""
+
+
+class QuestionOut(QuestionIn):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+
+
+class AskIn(BaseModel):
+    question: str
+
+
+class AskOut(BaseModel):
+    answer: str
+
+class Question_Request(BaseModel):
+    question: str
+    direct: bool = False
+
+class Question_Response(BaseModel):
+    question: str
+    question_id: int = 0
+    question_asked_on: datetime
+    answer: str
+    answer_id: int = 0
+    answered_on_time: datetime

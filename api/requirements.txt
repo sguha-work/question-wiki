@@ -1,0 +1,12 @@
+# Web framework used to build the API.
+fastapi>=0.110,<1.0
+# ASGI server used to serve the FastAPI application ("standard" adds performance extras).
+uvicorn[standard]>=0.29,<1.0
+uvicorn[standard]
+pydantic-settings
+pydantic[email]
+sqlalchemy
+psycopg[binary]
+psycopg2-binary
+requests
+openai
