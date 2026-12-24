@@ -1,13 +1,11 @@
 name: question-wiki
 services:
   postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: questionwiki
+    image: postgres:latest
+    env_file:
+      - api/app/.env
     ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes: [pgdata:/var/lib/postgresql]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d questionwiki"]
       interval: 5s
@@ -25,8 +23,6 @@ services:
     build: ./api
     env_file:
       - api/app/.env
-    environment:
-      DATABASE_URL: postgresql+psycopg2://postgres:postgres@postgres:5432/questionwiki
     ports: ["8000:8000"]
     depends_on:
       postgres:

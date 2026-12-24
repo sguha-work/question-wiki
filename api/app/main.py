@@ -13,18 +13,16 @@ app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
 )
 
-question_answer(app)
-
 @app.on_event("startup")
 def startup():
-    #init_db()
-    pass
+    init_db()
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
 
+question_answer(app)
 
 # @app.post("/api/ask", response_model=AskOut)
 # def ask(body: AskIn):

@@ -49,5 +49,24 @@ class LLM:
             temperature=temparature  # Low temperature keeps answers factual and grounded
         )
         print("Model used->", response.model)
-        return response.choices[0].message.content
+        usage = response.usage
+
+        # Token counts
+        prompt_tokens = usage.prompt_tokens
+        completion_tokens = usage.completion_tokens
+        total_tokens = usage.total_tokens
+
+        # Cost (OpenRouter-specific extra field on the OpenAI SDK usage object)
+        cost = getattr(usage, "cost", None)
+
+        return {
+            "text": response.choices[0].message.content, 
+            "model": response.model, 
+            "tokens": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": total_tokens
+            }, 
+            "cost": cost
+        }
 llm = LLM()
