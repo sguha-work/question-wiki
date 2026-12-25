@@ -1,9 +1,11 @@
-from app.models import Question_Request, Question_Response, Question_Response_Pool
-from app.llm import llm
 from datetime import datetime
 from fastapi import HTTPException, Depends
-from app.db import get_db
 from psycopg2.extras import RealDictCursor
+
+from app.models import Question_Request, Question_Response, Question_Response_Pool,PoolStatusResponse
+from app.llm import llm
+from app.db import get_db
+
 
 def store_question_to_db(db, qsn):
     question_data_from_db = None
@@ -170,4 +172,30 @@ def question_answer(app):
                 #     "answer_token": None
                 # }
         return response
-    pass
+
+    @app.get("/api/pool/{id}", response_model=Question_Response|PoolStatusResponse)
+    def get_pool_status(id:int, db=Depends(get_db)):
+        pool_data_from_db: PoolStatusResponse = None
+        try:
+            with db.cursor(cursor_factory=RealDictCursor) as cursor:
+                pool_data_from_db = cursor.execute(
+                    "SELECT id, question_id, status, created_at FROM pool WHERE id = %s",
+                    (id,)
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise HTTPException(404, "Not found")
+                else:
+                    pool_data_from_db = {
+                        "pool_id": row['id'],
+                        "question_id": row['question_id'],
+                        "status": row['status'],
+                        "created_at": row['created_at']
+                    }
+            return pool_data_from_db
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,  # Indicate an internal server error.
+                detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
+            )
+        pass

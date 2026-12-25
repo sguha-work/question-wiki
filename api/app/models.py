@@ -42,3 +42,9 @@ class Question_Response_Pool(BaseModel):
     question_id: int = 0
     question_asked_on: datetime
     pool_id: int
+
+class PoolStatusResponse(BaseModel):
+    pool_id: int
+    question_id: int
+    status: str
+    created_at: datetime
