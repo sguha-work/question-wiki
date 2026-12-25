@@ -69,4 +69,5 @@ class LLM:
             }, 
             "cost": cost
         }
+
 llm = LLM()

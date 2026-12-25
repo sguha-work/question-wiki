@@ -32,6 +32,16 @@ answer_table_create_statement = """
             ON DELETE CASCADE
     );
 """
+pool_table_create_statement = """
+    CREATE TABLE IF NOT EXISTS pool (
+        id BIGSERIAL PRIMARY KEY,
+        question_id BIGINT NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+        CHECK (status IN ('PENDING', 'COMPLETED'))
+    );
+"""
 
 def get_connection():
     DB_NAME = settings.POSTGRES_DB
@@ -85,6 +95,7 @@ def init_db():
                 cursor.execute(f"""
                     {question_table_create_statement}
                     {answer_table_create_statement}
+                    {pool_table_create_statement}
                     """
                 )
             connection.commit()

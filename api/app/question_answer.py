@@ -4,6 +4,7 @@ from datetime import datetime
 from fastapi import HTTPException, Depends
 from app.db import get_db
 from psycopg2.extras import RealDictCursor
+
 def store_question_to_db(db, qsn):
     question_data_from_db = None
     try:
@@ -21,6 +22,26 @@ def store_question_to_db(db, qsn):
             
         db.commit()
         return question_data_from_db
+    except Exception as e:
+        db.rollback()  # Discard the failed transaction's database changes.
+        return None
+
+def make_pool_entry(db, question_id, status):
+    pool_data_from_db = None
+    try:
+        with db.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute(
+                """
+                INSERT INTO pool (question_id, status, created_at, updated_at)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, status
+                """,
+                (question_id, status, datetime.now(), datetime.now()),
+            )
+            pool_data_from_db = cursor.fetchone()
+            print('data_from_pool_db', pool_data_from_db)
+        db.commit()
+        return pool_data_from_db
     except Exception as e:
         db.rollback()  # Discard the failed transaction's database changes.
         return None
@@ -127,17 +148,26 @@ def question_answer(app):
                         "answer_token": None
                     }
             else:
-                # in this section we are going to call llm multiple times and call wiki api to gather data
-                response: Question_Response = {
+                # making an entry to pool db table and returning the id for pooling
+                pool_data_from_db = make_pool_entry(db, question_data_from_db['id'], 'PENDING')
+                response: Question_Response_Pool = {
+                    "question": qsn,
                     "question_id": question_data_from_db['id'],
-                    "question": question_data_from_db['question_text'],
                     "question_asked_on": question_data_from_db['created_at'],
-                    "answer": answer_result_from_llm,
-                    "answer_id": 0,
-                    "answered_on_time": datetime.now(),
-                    "answer_by_model": None,
-                    "answer_cost": None,
-                    "answer_token": None
+                    "pool_id": pool_data_from_db['id']
                 }
+                return response
+                # in this section we are going to call llm multiple times and call wiki api to gather data
+                # response: Question_Response = {
+                #     "question_id": question_data_from_db['id'],
+                #     "question": question_data_from_db['question_text'],
+                #     "question_asked_on": question_data_from_db['created_at'],
+                #     "answer": answer_result_from_llm,
+                #     "answer_id": 0,
+                #     "answered_on_time": datetime.now(),
+                #     "answer_by_model": None,
+                #     "answer_cost": None,
+                #     "answer_token": None
+                # }
         return response
     pass
