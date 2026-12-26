@@ -5,7 +5,7 @@ from psycopg2.extras import RealDictCursor
 from app.models import Question_Request, Question_Response, Question_Response_Pool,PoolStatusResponse
 from app.llm import llm
 from app.db import get_db
-
+from app.multi_llm_child_process import handle_muilti_llm_child_process
 
 def store_question_to_db(db, qsn):
     question_data_from_db = None
@@ -158,6 +158,9 @@ def question_answer(app):
                     "question_asked_on": question_data_from_db['created_at'],
                     "pool_id": pool_data_from_db['id']
                 }
+                # initiating the child process for the question processing and generating answer
+                print('going to child process file')
+                handle_muilti_llm_child_process(qsn, pool_data_from_db['id'], question_data_from_db['id'])
                 return response
                 # in this section we are going to call llm multiple times and call wiki api to gather data
                 # response: Question_Response = {
@@ -178,7 +181,7 @@ def question_answer(app):
         pool_data_from_db: PoolStatusResponse = None
         try:
             with db.cursor(cursor_factory=RealDictCursor) as cursor:
-                pool_data_from_db = cursor.execute(
+                cursor.execute(
                     "SELECT id, question_id, status, created_at FROM pool WHERE id = %s",
                     (id,)
                 )
@@ -192,10 +195,66 @@ def question_answer(app):
                         "status": row['status'],
                         "created_at": row['created_at']
                     }
-            return pool_data_from_db
         except Exception as e:
+            print("error in db")
+            print(e)
             raise HTTPException(
-                status_code=500,  # Indicate an internal server error.
+                status_code=getattr(e, "status_code", 500),
                 detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
             )
+        if pool_data_from_db['status'] == 'PENDING':
+            return pool_data_from_db
+        else:
+            # as the pool status is set to COMPLETED the answer is stored to answer db, so returning answer
+            answer_data_from_db = None
+            try:
+                with db.cursor(cursor_factory=RealDictCursor) as cursor:
+                    cursor.execute(
+                        """
+                            SELECT 
+                                q.id AS question_id,
+                                q.question_text,
+                                q.created_at AS q_created_at,
+                                a.id AS answer_id,
+                                a.answer_text,
+                                a.created_at as a_created_at,
+                                a.answer_by_model as model,
+                                a.answer_cost as cost,
+                                a.answer_prompt_tokens,
+                                a.answer_completion_tokens,
+                                a.answer_total_tokens 
+                            FROM questions q
+                            INNER JOIN answers a 
+                                ON q.id = a.question_id
+                            WHERE q.id = %s;
+                        """,
+                        (pool_data_from_db['question_id'],)
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        raise HTTPException(404, "Not found")
+                    else:
+                        answer_data_from_db: Question_Response = {
+                            "question_id": row['question_id'],
+                            "question": row['question_text'],
+                            "question_asked_on": row['q_created_at'],
+                            "answer": row['answer_text'],
+                            "answer_id": row['answer_id'],
+                            "answered_on_time": row['a_created_at'],
+                            "answer_by_model": row['model'],
+                            "answer_cost": row['cost'],
+                            "answer_token": {
+                                "prompt_tokens": row['answer_prompt_tokens'],
+                                "completion_tokens": row['answer_completion_tokens'],
+                                "total_tokens": row['answer_total_tokens']
+                            }
+                        }
+                return answer_data_from_db
+            except Exception as e:
+                raise HTTPException(
+                    status_code=getattr(e, "status_code", 500),
+                    detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
+                )
+
+        
         pass

@@ -4,10 +4,12 @@ import time
 import psycopg2
 from psycopg2 import OperationalError, ProgrammingError, Error as PsycopgError
 from app.settings import settings
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://postgres:postgres@localhost:5432/questionwiki",
 )
+
 question_table_create_statement = """ 
     CREATE TABLE IF NOT EXISTS questions (
         id BIGSERIAL PRIMARY KEY,
@@ -15,6 +17,7 @@ question_table_create_statement = """
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     );
 """
+
 answer_table_create_statement = """
     CREATE TABLE IF NOT EXISTS answers (
         id BIGSERIAL PRIMARY KEY,
@@ -32,6 +35,7 @@ answer_table_create_statement = """
             ON DELETE CASCADE
     );
 """
+
 pool_table_create_statement = """
     CREATE TABLE IF NOT EXISTS pool (
         id BIGSERIAL PRIMARY KEY,
@@ -85,7 +89,6 @@ def get_connection():
         raise
     return None
 
-
 def init_db():
     for _ in range(30):
         connection = None
@@ -105,7 +108,6 @@ def init_db():
                 connection.close()
             time.sleep(2)
     raise RuntimeError("Database not reachable")
-
 
 def get_db():
     connection = get_connection()
