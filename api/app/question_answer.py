@@ -176,7 +176,7 @@ def question_answer(app):
                 # }
         return response
 
-    @app.get("/api/pool/{id}", response_model=Question_Response|PoolStatusResponse)
+    @app.get("/api/pool/{id}", response_model= PoolStatusResponse)
     def get_pool_status(id:int, db=Depends(get_db)):
         pool_data_from_db: PoolStatusResponse = None
         try:
@@ -202,59 +202,56 @@ def question_answer(app):
                 status_code=getattr(e, "status_code", 500),
                 detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
             )
-        if pool_data_from_db['status'] == 'PENDING':
-            return pool_data_from_db
-        else:
-            # as the pool status is set to COMPLETED the answer is stored to answer db, so returning answer
-            answer_data_from_db = None
-            try:
-                with db.cursor(cursor_factory=RealDictCursor) as cursor:
-                    cursor.execute(
-                        """
-                            SELECT 
-                                q.id AS question_id,
-                                q.question_text,
-                                q.created_at AS q_created_at,
-                                a.id AS answer_id,
-                                a.answer_text,
-                                a.created_at as a_created_at,
-                                a.answer_by_model as model,
-                                a.answer_cost as cost,
-                                a.answer_prompt_tokens,
-                                a.answer_completion_tokens,
-                                a.answer_total_tokens 
-                            FROM questions q
-                            INNER JOIN answers a 
-                                ON q.id = a.question_id
-                            WHERE q.id = %s;
-                        """,
-                        (pool_data_from_db['question_id'],)
-                    )
-                    row = cursor.fetchone()
-                    if row is None:
-                        raise HTTPException(404, "Not found")
-                    else:
-                        answer_data_from_db: Question_Response = {
-                            "question_id": row['question_id'],
-                            "question": row['question_text'],
-                            "question_asked_on": row['q_created_at'],
-                            "answer": row['answer_text'],
-                            "answer_id": row['answer_id'],
-                            "answered_on_time": row['a_created_at'],
-                            "answer_by_model": row['model'],
-                            "answer_cost": row['cost'],
-                            "answer_token": {
-                                "prompt_tokens": row['answer_prompt_tokens'],
-                                "completion_tokens": row['answer_completion_tokens'],
-                                "total_tokens": row['answer_total_tokens']
-                            }
-                        }
-                return answer_data_from_db
-            except Exception as e:
-                raise HTTPException(
-                    status_code=getattr(e, "status_code", 500),
-                    detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
-                )
+        return pool_data_from_db
 
-        
-        pass
+    @app.get("/api/answer/by_question_d/{id}", response_model= Question_Response)
+    def get_answer_by_question_id(id:int, db=Depends(get_db)):
+        answer_data_from_db = None
+        try:
+            with db.cursor(cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(
+                    """
+                        SELECT 
+                            q.id AS question_id,
+                            q.question_text,
+                            q.created_at AS q_created_at,
+                            a.id AS answer_id,
+                            a.answer_text,
+                            a.created_at as a_created_at,
+                            a.answer_by_model as model,
+                            a.answer_cost as cost,
+                            a.answer_prompt_tokens,
+                            a.answer_completion_tokens,
+                            a.answer_total_tokens 
+                        FROM questions q
+                        INNER JOIN answers a 
+                            ON q.id = a.question_id
+                        WHERE q.id = %s;
+                    """,
+                    (id,)
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise HTTPException(404, "Not found")
+                else:
+                    answer_data_from_db: Question_Response = {
+                        "question_id": row['question_id'],
+                        "question": row['question_text'],
+                        "question_asked_on": row['q_created_at'],
+                        "answer": row['answer_text'],
+                        "answer_id": row['answer_id'],
+                        "answered_on_time": row['a_created_at'],
+                        "answer_by_model": row['model'],
+                        "answer_cost": row['cost'],
+                        "answer_token": {
+                            "prompt_tokens": row['answer_prompt_tokens'],
+                            "completion_tokens": row['answer_completion_tokens'],
+                            "total_tokens": row['answer_total_tokens']
+                        }
+                    }
+            return answer_data_from_db
+        except Exception as e:
+            raise HTTPException(
+                status_code=getattr(e, "status_code", 500),
+                detail=f"DB error occurred: {str(e)}"  # Include the underlying error message in the response.
+            )
