@@ -7,8 +7,9 @@ and exposes a simple `call()` method for chat completions with usage metadata.
 
 import requests
 from openai import OpenAI
+import json
 from app.settings import settings
-
+from app.wiki import get_wiki_content_from_keywords, prepare_context
 
 class LLM:
     """
@@ -96,6 +97,63 @@ class LLM:
             print(e)
             return False
 
+    def get_wiki_search_keywords(self, question: str):
+        system_prompt = (
+                "You are a content writer whoose job is to figureout the wikipedia friendly search keywords from a question or a statement from user. The output must be a comma separated sentence of keywords. Please note for context size limitation try to limit the keyword count to max 5 which are best matching for the user's question "
+                "If the answer is not contained in the excerpts, say you do not have enough information from the document."
+            )
+
+        user_prompt = f"""
+        Question: {question}"""
+
+        # D. Call OpenRouter free model
+        response = self.openrouter_client.chat.completions.create(
+            model=self.MODEL,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            temperature=0.2  # Low temperature keeps answers factual and grounded
+        )
+        print("Model used->", response.model)
+        return response.choices[0].message.content
+
+    # Tools Section
+    # preparing the tool method
+    def tool_fetch_wiki_context_from_question(self, qsn: str):
+        keywords_csv_for_wikipedia = self.get_wiki_search_keywords(qsn)
+        print(f"Keywords: {keywords_csv_for_wikipedia}")
+        wiki_content_list = get_wiki_content_from_keywords(keywords_csv_for_wikipedia)
+        final_context = prepare_context(wiki_content_list)
+        return final_context
+
+    # preparing tool defination json
+    tool_defination_fetch_wiki_context_from_question = {
+        "type": "function",
+        "function": {
+            "name": "tool_fetch_wiki_context_from_question",
+            "description": "Read user input and prepare wiki context by extracting keywords from it and getting data from wikipedia by those keywords",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "qsn": {"type": "string", "description": "The user given input statement"},
+                },
+                "required": ["qsn"],
+            },
+        },
+    }
+    tools = [tool_defination_fetch_wiki_context_from_question]
+    # tool executer
+    def handle_tool_call(self, tool_call):
+        """Run the tool that the model asked for and package the result as a message"""
+        try:
+            arguments = json.loads(tool_call.function.arguments)
+            result = self.tool_fetch_wiki_context_from_question(**arguments)
+        except Exception as error:
+            result = f"The tool call failed: {error}"
+        return {"role": "tool", "tool_call_id": tool_call.id, "content": result}
+
+    # End of tools section
     def call(self, system_prompt=(""), user_text="", temparature=0.2):
         """
         Send a chat completion request and return text plus usage metadata.
@@ -146,6 +204,48 @@ class LLM:
             "cost": cost,
         }
 
+    def call_with_tools(self, system_prompt=(""), user_text="", temparature=0.2):
+            # Wrap user input in a consistent prompt template
+            user_prompt = f"""
+            User's message: {user_text}"""
+            messages = [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ]
+            # Call OpenRouter free (or configured) model via OpenAI-compatible SDK
+            response = self.openrouter_client.chat.completions.create(
+                model=self.MODEL,
+                messages=messages,
+                temperature=temparature,  # Low temperature keeps answers factual and grounded
+                tools=self.tools
+            )
+            message = response.choices[0].message
+            messages.append(message)
+            for tool_call in message.tool_calls:
+                messages.append(self.handle_tool_call(tool_call))
 
+            response = self.openrouter_client.chat.completions.create(model=self.MODEL, messages=messages, tools=self.tools)
+            print("Model used->", response.model)
+            usage = response.usage
+    
+            # Token counts from the usage object returned with the completion
+            prompt_tokens = usage.prompt_tokens
+            completion_tokens = usage.completion_tokens
+            total_tokens = usage.total_tokens
+    
+            # Cost (OpenRouter-specific extra field on the OpenAI SDK usage object)
+            cost = getattr(usage, "cost", None)
+    
+            return {
+                "text": response.choices[0].message.content,
+                "model": response.model,
+                "tokens": {
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "total_tokens": total_tokens,
+                },
+                "cost": cost,
+            }
+    
 # Shared default LLM instance used by routes and the background worker
 llm = LLM()
