@@ -2,7 +2,7 @@
 
 Q&A app: React (Vite) UI, FastAPI API, PostgreSQL, ChromaDB.
 
-Questions can be answered **directly** via OpenRouter LLM, or **asynchronously** with a Wikipedia-enriched multi-step LLM pipeline (keyword extraction → Wikipedia fetch → final answer).
+Questions can be answered **directly** via OpenRouter LLM, or **asynchronously**. The async path uses an LLM **tool** so the model fetches Wikipedia context before it writes the answer.
 
 | Service  | URL / Port             |
 |----------|------------------------|
@@ -72,7 +72,7 @@ curl http://localhost:8000/api/health
 
 **`POST /api/question`**
 
-Stores the question, then either answers immediately (`direct: true`) or enqueues async Wikipedia+LLM processing (`direct: false`, default).
+Stores the question, then either answers immediately (`direct: true`, no tools) or enqueues the background worker (`direct: false`, default). The worker calls `llm.call_with_tools()`, which lets the model invoke `tool_fetch_wiki_context_from_question` to load Wikipedia excerpts and then write the answer from that tool result.
 
 **Request body:**
 
@@ -135,7 +135,7 @@ If the OpenRouter key is invalid or the LLM client fails to connect, the questio
 **Examples:**
 
 ```bash
-# Async (Wikipedia-enriched background worker)
+# Async: background worker uses the Wikipedia tool via call_with_tools
 curl -X POST http://localhost:8000/api/question \
   -H "Content-Type: application/json" \
   -d '{"question":"What is photosynthesis?","direct":false}'
@@ -231,6 +231,35 @@ Returns the stored question and its answer (join of `questions` and `answers`). 
 
 ```bash
 curl http://localhost:8000/api/answer/by_question_d/1
+```
+
+---
+
+## How the Wikipedia tool is used
+
+The objective of the async path is an answer grounded in Wikipedia, not only the model's prior knowledge. The app does not hard-code the Wikipedia lookup in the worker. It exposes one function tool and lets the model call it.
+
+Tool name: `tool_fetch_wiki_context_from_question`
+
+| Piece | Role |
+|-------|------|
+| Tool schema in `api/app/llm.py` | Tells the model the tool exists, that it takes `qsn` (the user question), and that it returns Wikipedia context |
+| `call_with_tools()` | First completion may return a tool call. The app runs the tool, appends the result as a `role: "tool"` message, then calls the model again so it can write the final answer |
+| Tool implementation | 1) `get_wiki_search_keywords` asks the model for up to 5 Wikipedia keywords. 2) `wiki.get_wiki_content_from_keywords` loads page summaries. 3) `wiki.prepare_context` flattens them into the string returned to the model |
+| `multi_llm_worker` | Validates the OpenRouter key, connects, calls `call_with_tools`, stores the answer, and sets the pool row to `COMPLETED` |
+
+`direct: true` uses `llm.call()` and does not offer this tool. `direct: false` is the path that uses it.
+
+```text
+POST /api/question (direct=false)
+  → store question + PENDING pool row
+  → background process
+       → call_with_tools
+            → model requests tool_fetch_wiki_context_from_question
+            → keywords → Wikipedia summaries → context string
+            → model writes the answer from that tool result
+  → store answer, pool status COMPLETED
+  → client polls GET /api/pool/{id}, then GET /api/answer/by_question_d/{question_id}
 ```
 
 ---

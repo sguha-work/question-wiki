@@ -147,8 +147,10 @@ def question_answer(app):
           2. Store the question in Postgres.
           3a. If direct=True: validate OpenRouter key, call LLM, store answer,
               return Question_Response immediately.
-          3b. If direct=False: create a PENDING pool entry, spawn background
-              Wikipedia+LLM worker, return Question_Response_Pool with pool_id.
+          3b. If direct=False: create a PENDING pool entry, spawn the background
+              worker. That worker uses call_with_tools so the model can call
+              tool_fetch_wiki_context_from_question (Wikipedia context) and
+              then write the answer. Return Question_Response_Pool with pool_id.
 
         Request body (Question_Request):
           { "question": "<text>", "direct": false }
@@ -257,7 +259,8 @@ def question_answer(app):
                     "question_asked_on": question_data_from_db['created_at'],
                     "pool_id": pool_data_from_db['id'],
                 }
-                # Spawn a separate process: keyword extraction → Wikipedia → final answer
+                # Spawn a separate process. It uses the Wikipedia tool via
+                # call_with_tools instead of answering from the model alone.
                 print('going to child process file')
                 handle_muilti_llm_child_process(
                     qsn, pool_data_from_db['id'], question_data_from_db['id']

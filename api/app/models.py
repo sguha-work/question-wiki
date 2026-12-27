@@ -40,7 +40,9 @@ class Question_Request(BaseModel):
     Request body for POST /api/question.
 
     - question: the user's question text (required)
-    - direct: if True, answer synchronously via LLM; if False, enqueue async pool processing
+    - direct: if True, answer synchronously via LLM with no tools;
+      if False, enqueue async processing that uses the Wikipedia tool
+      (`tool_fetch_wiki_context_from_question`) before writing the answer
     """
 
     question: str

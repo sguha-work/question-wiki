@@ -1,11 +1,16 @@
 """
 Background (multiprocess) worker for async question answering.
 
-When POST /api/question is called with direct=false, this module:
-  1. Asks the LLM to extract Wikipedia-friendly keywords from the question
-  2. Fetches Wikipedia page summaries for those keywords
-  3. Asks the LLM again to write a final answer grounded in that context
-  4. Stores the answer and marks the pool job COMPLETED
+When POST /api/question is called with direct=false, this module does not
+fetch Wikipedia itself. It calls `llm.call_with_tools()`, which lets the model
+invoke the tool `tool_fetch_wiki_context_from_question`. That tool extracts
+keywords, loads Wikipedia summaries, and returns the context. The model then
+writes the final answer from that tool result.
+
+Steps:
+  1. Validate the OpenRouter key and connect the client
+  2. call_with_tools: model calls the Wikipedia tool, then answers from its output
+  3. Store the answer and mark the pool job COMPLETED
 """
 
 import multiprocessing
@@ -100,8 +105,10 @@ def multi_llm_worker(user_question: str, pool_id: int, question_id: int):
     Entry point for the background process that produces an enriched answer.
 
     Pipeline:
-      validate key → connect LLM → extract keywords → Wikipedia fetch →
-      final answer with context → store answer → mark pool COMPLETED.
+      validate key → connect LLM → call_with_tools
+      (model invokes tool_fetch_wiki_context_from_question, which loads
+      Wikipedia context, then the model writes the answer) →
+      store answer → mark pool COMPLETED.
 
     Args:
         user_question: Original question text from the user.
@@ -121,7 +128,9 @@ def multi_llm_worker(user_question: str, pool_id: int, question_id: int):
             print("LLM connection failed")
             return
 
-        # First LLM call: turn the question into a short CSV of Wikipedia keywords
+        # System prompt tells the model to answer from tool-provided context.
+        # call_with_tools exposes tool_fetch_wiki_context_from_question so the
+        # model can pull Wikipedia excerpts before writing the final answer.
         system_prompt = (
             "You are a content writer whoose job is to prepare a professional content based on user provided question and given contexts. "
             "If the answer is not contained in the excerpts, say you do not have enough information in the context."
