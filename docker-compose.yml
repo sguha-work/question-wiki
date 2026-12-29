@@ -11,13 +11,13 @@ services:
       interval: 5s
       retries: 10
 
-  chroma:
-    image: chromadb/chroma:latest
-    ports: ["8001:8000"]
-    volumes: [chromadata:/data]
-    environment:
-      IS_PERSISTENT: "TRUE"
-      PERSIST_DIRECTORY: /data
+  # chroma:
+  #   image: chromadb/chroma:latest
+  #   ports: ["8001:8000"]
+  #   volumes: [chromadata:/data]
+  #   environment:
+  #     IS_PERSISTENT: "TRUE"
+  #     PERSIST_DIRECTORY: /data
 
   api:
     build: ./api
@@ -27,7 +27,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-
+  local-mcp:
+    build: ./local-mcp
+    env_file:
+      - local-mcp/app/.env
+    ports: ["8001:8001"]
+    depends_on:
+      postgres:
+        condition: service_healthy
   ui:
     build: ./ui
     ports: ["3000:80"]
